@@ -32,6 +32,8 @@ export interface EventReportData {
     commissionRate: number | null;
     commissionRateConsumable: number | null;
     commission: number;
+    /** Older saved reports don't have it. */
+    affiliates?: number;
     feesPaidByBuyers: number;
     organizersShare: number;
     parties: ReportParty[];

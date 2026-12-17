@@ -81,7 +81,9 @@ export function ReportDocument({ data, inputs, code, generatedBy }: { data: Even
   const salesDays = d.salesByDay.slice(-21);
   const bestDay = salesDays.reduce((a, s) => (s.n > a.n ? s : a), salesDays[0] ?? { day: '', n: 0 });
   const footer = `Generated${generatedBy ? ` by ${generatedBy}` : ''} on ${dateFmt(d.generatedAt, d.event.tz)} · ${code ? `Report ${code}` : 'Draft, not saved'}`;
+  const affiliates = d.money.affiliates ?? 0;
   const deductions = [
+    ...(affiliates > 0 ? ['affiliates on their coupon sales'] : []),
     `Sinc ticketing ${d.event.feePayer === 'BUYER' ? '(paid by buyers on top)' : rate(d.money.commissionRate ?? 0)}`,
     ...others.map((p) => `${p.name} ${rate(p.percentage)} of the organizers' share`),
   ];
@@ -97,7 +99,17 @@ export function ReportDocument({ data, inputs, code, generatedBy }: { data: Even
             {d.event.category ?? 'Event'}
             {code ? ` · ${code}` : ''}
           </div>
-          {logo && <img className="sr-logo" src={logo} alt={`${d.organizer.name} logo`} />}
+          {logo && (
+            <img
+              className="sr-logo"
+              src={logo}
+              alt={`${d.organizer.name} logo`}
+              // A logo host the console doesn't allow (or a dead link) leaves no broken-image box on the report.
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          )}
         </div>
       </header>
 
@@ -204,6 +216,14 @@ export function ReportDocument({ data, inputs, code, generatedBy }: { data: Even
               {cur} {num(d.money.throughSinc)}
             </b>
           </div>
+          {affiliates > 0 && (
+            <div className="row">
+              <span>
+                Affiliates <span className="pct">commission on their coupon sales</span>
+              </span>
+              <span className="minus">− {num(affiliates)}</span>
+            </div>
+          )}
           {d.event.feePayer === 'BUYER' ? (
             <div className="row">
               <span>
