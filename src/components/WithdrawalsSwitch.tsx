@@ -11,7 +11,8 @@ import { api } from '@/lib/api';
 
 /**
  * Shows whether an organizer can withdraw (kycApproved) and lets ops and finance switch it, with a reason.
- * Without organizers.withdrawals it is just the badge.
+ * Licence partners with market.organizers.withdrawals can switch it for organizers in their countries.
+ * Without the permission it is just the badge.
  */
 export function WithdrawalsSwitch({ organizerId, allowed }: { organizerId: number; allowed: boolean }) {
   const can = useCan('organizers.withdrawals');
@@ -27,6 +28,7 @@ export function WithdrawalsSwitch({ organizerId, allowed }: { organizerId: numbe
       setOpen(false);
       setReason('');
       qc.invalidateQueries({ queryKey: ['organizer'] });
+      qc.invalidateQueries({ queryKey: ['market-identity'] });
     },
   });
   const badge = allowed ? <StatusBadge status="ok">Withdrawals allowed</StatusBadge> : <StatusBadge status="pending">Withdrawals blocked</StatusBadge>;
@@ -34,7 +36,7 @@ export function WithdrawalsSwitch({ organizerId, allowed }: { organizerId: numbe
     return inMarket ? (
       <span className="inline-flex items-center gap-1">
         {badge}
-        <InfoTip label="About withdrawals">Only the Sinc team can allow an organizer to withdraw.</InfoTip>
+        <InfoTip label="About withdrawals">Your role can't change withdrawals. Ask your partner owner or operations team.</InfoTip>
       </span>
     ) : (
       badge

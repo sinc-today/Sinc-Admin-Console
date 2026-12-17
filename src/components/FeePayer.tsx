@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, Field, inputClass, Panel } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -14,6 +14,26 @@ const LABEL: Record<FeePayer, string> = {
   ORGANIZER: 'Organizer pays: Sinc’s commission comes out of the ticket price',
   BUYER: 'Buyer pays: Sinc’s commission is added on top of the ticket price at checkout',
 };
+
+export type ProviderFeePayer = 'SINC' | 'BUYER';
+type ProviderChoice = ProviderFeePayer | 'DEFAULT';
+const PROVIDER_SHORT: Record<ProviderFeePayer, string> = { SINC: 'Sinc', BUYER: 'Buyer (client)' };
+const PROVIDER_LABEL: Record<ProviderChoice, string> = {
+  DEFAULT: 'Follow the platform setting (Settings, Fees)',
+  SINC: 'Sinc pays: the provider’s fee comes out of Sinc’s commission',
+  BUYER: 'Buyer pays: the provider’s fee is added to the service fee at checkout',
+};
+
+/** The platform-wide default (Settings, Fees). Only staff who can read money settings see it; others see "platform setting". */
+export function useProviderFeeDefault() {
+  const canRead = useCan('money.read');
+  return useQuery({
+    queryKey: ['provider-fee-payer'],
+    queryFn: () => api<{ value: ProviderFeePayer; updatedAt: string | null }>('/finance/provider-fee-payer'),
+    enabled: canRead,
+    staleTime: 60_000,
+  });
+}
 
 function Row({ label, value, note, action }: { label: string; value: React.ReactNode; note?: string; action?: React.ReactNode }) {
   return (
@@ -32,20 +52,101 @@ function Row({ label, value, note, action }: { label: string; value: React.React
  * Event settings staff can change on the organizer's behalf (events.manage): who pays Sinc's commission,
  * visibility, and whether the app features it. Every change asks for a reason and is audited.
  */
-export function EventSettingsPanel({ eventId, feePayer, privacy, featured }: { eventId: number; feePayer: FeePayer; privacy: string | null; featured: boolean }) {
+export function EventSettingsPanel({
+  eventId,
+  feePayer,
+  providerFeePayer = null,
+  privacy,
+  featured,
+}: {
+  eventId: number;
+  feePayer: FeePayer;
+  providerFeePayer?: ProviderFeePayer | null;
+  privacy: string | null;
+  featured: boolean;
+}) {
   const canManage = useCan('events.manage');
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [f, setF] = useState<{ feePayer: FeePayer; reason: string }>({ feePayer, reason: '' });
+  const platform = useProviderFeeDefault();
+  const [editing, setEditing] = useState<null | 'commission' | 'provider'>(null);
+  const [f, setF] = useState<{ feePayer: FeePayer; providerFeePayer: ProviderChoice; reason: string }>({
+    feePayer,
+    providerFeePayer: providerFeePayer ?? 'DEFAULT',
+    reason: '',
+  });
   const save = useMutation({
-    meta: { success: 'Commission setting updated' },
-    mutationFn: () => api(`/events/${eventId}/fee-payer`, { method: 'PATCH', json: f }),
+    meta: { success: 'Event setting updated' },
+    mutationFn: () =>
+      api(`/events/${eventId}/fee-payer`, {
+        method: 'PATCH',
+        json: editing === 'provider' ? { providerFeePayer: f.providerFeePayer, reason: f.reason } : { feePayer: f.feePayer, reason: f.reason },
+      }),
     onSuccess: () => {
-      setEditing(false);
+      setEditing(null);
       setF((x) => ({ ...x, reason: '' }));
       qc.invalidateQueries({ queryKey: ['event'] });
     },
   });
+  const start = (which: 'commission' | 'provider') => {
+    setF({ feePayer, providerFeePayer: providerFeePayer ?? 'DEFAULT', reason: '' });
+    setEditing(which);
+  };
+  const platformName = platform.data ? PROVIDER_SHORT[platform.data.value] : null;
+  const providerValue = providerFeePayer ? PROVIDER_SHORT[providerFeePayer] : `Platform setting${platformName ? ` (${platformName})` : ''}`;
+  const unchanged = editing === 'provider' ? f.providerFeePayer === (providerFeePayer ?? 'DEFAULT') : f.feePayer === feePayer;
+
+  const form = editing && (
+    <form
+      className="mb-4 flex flex-col gap-4 border border-line-strong p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      {editing === 'commission' ? (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-[12px] font-medium text-ink-secondary">Who pays Sinc’s commission</legend>
+          {(['ORGANIZER', 'BUYER'] as FeePayer[]).map((k) => (
+            <label key={k} className="flex cursor-pointer items-center gap-2 text-[14px]">
+              <input type="radio" name={`fee-payer-${eventId}`} checked={f.feePayer === k} onChange={() => setF({ ...f, feePayer: k })} /> {LABEL[k]}
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-[12px] font-medium text-ink-secondary">Who pays the payment provider’s fee</legend>
+          {(['DEFAULT', 'SINC', 'BUYER'] as ProviderChoice[]).map((k) => (
+            <label key={k} className="flex cursor-pointer items-center gap-2 text-[14px]">
+              <input type="radio" name={`provider-fee-payer-${eventId}`} checked={f.providerFeePayer === k} onChange={() => setF({ ...f, providerFeePayer: k })} />
+              {PROVIDER_LABEL[k]}
+              {k === 'DEFAULT' && platformName ? ` (now: ${platformName})` : ''}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <Field label="Reason (recorded in the audit log)" htmlFor={`fp-reason-${eventId}`}>
+        <input
+          id={`fp-reason-${eventId}`}
+          required
+          minLength={5}
+          className={inputClass}
+          value={f.reason}
+          onChange={(e) => setF({ ...f, reason: e.target.value })}
+          placeholder={editing === 'provider' ? 'e.g. Testing buyer-paid fees on this event' : 'e.g. Organizer asked for all-in pricing'}
+        />
+      </Field>
+      {save.error && <p className="text-[12px] text-ember-ink">{(save.error as Error).message}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" loading={save.isPending} disabled={unchanged || f.reason.trim().length < 5}>
+          Save
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+
   return (
     <Panel title="Event settings" info="Changes made here apply right away and are recorded in the audit log with your reason.">
       <div>
@@ -55,42 +156,26 @@ export function EventSettingsPanel({ eventId, feePayer, privacy, featured }: { e
           note={`${LABEL[feePayer]}. Applies to tickets reserved from now on; tickets already paid keep their split.`}
           action={
             canManage && !editing ? (
-              <Button variant="secondary" onClick={() => { setF({ feePayer, reason: '' }); setEditing(true); }}>
+              <Button variant="secondary" onClick={() => start('commission')}>
                 Change
               </Button>
             ) : undefined
           }
         />
-        {editing && (
-          <form
-            className="mb-4 flex flex-col gap-4 border border-line-strong p-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate();
-            }}
-          >
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-[12px] font-medium text-ink-secondary">Who pays Sinc’s commission</legend>
-              {(['ORGANIZER', 'BUYER'] as FeePayer[]).map((k) => (
-                <label key={k} className="flex cursor-pointer items-center gap-2 text-[14px]">
-                  <input type="radio" name={`fee-payer-${eventId}`} checked={f.feePayer === k} onChange={() => setF({ ...f, feePayer: k })} /> {LABEL[k]}
-                </label>
-              ))}
-            </fieldset>
-            <Field label="Reason (recorded in the audit log)" htmlFor={`fp-reason-${eventId}`}>
-              <input id={`fp-reason-${eventId}`} required minLength={5} className={inputClass} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Organizer asked for all-in pricing" />
-            </Field>
-            {save.error && <p className="text-[12px] text-ember-ink">{(save.error as Error).message}</p>}
-            <div className="flex gap-2">
-              <Button type="submit" loading={save.isPending} disabled={f.feePayer === feePayer || f.reason.trim().length < 5}>
-                Save
+        {editing === 'commission' && form}
+        <Row
+          label="Payment provider fee paid by"
+          value={providerValue}
+          note="When the buyer pays it, the provider’s fee joins the service fee at checkout (one line with any buyer-paid commission). Applies to payments started from now on."
+          action={
+            canManage && !editing ? (
+              <Button variant="secondary" onClick={() => start('provider')}>
+                Change
               </Button>
-              <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-            </div>
-          </form>
-        )}
+            ) : undefined
+          }
+        />
+        {editing === 'provider' && form}
         <Row
           label="Visibility"
           value={privacy === 'PRIVATE' ? 'Private' : 'Public'}

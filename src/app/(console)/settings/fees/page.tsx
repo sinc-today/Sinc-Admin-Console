@@ -111,6 +111,86 @@ interface MissingFee {
   lastAt: string;
 }
 
+type ProviderFeePayer = 'SINC' | 'BUYER';
+const PROVIDER_FEE_LABEL: Record<ProviderFeePayer, { short: string; long: string }> = {
+  SINC: { short: 'Sinc pays', long: 'Sinc pays the provider’s fee out of the commission it charges organizers' },
+  BUYER: { short: 'Buyer pays', long: 'The provider’s fee is added to the buyer’s service fee at checkout' },
+};
+
+/** Who pays the payment provider's fee by default. Events can override it on their page (Event settings). */
+function ProviderFeePayerPanel({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['provider-fee-payer'], queryFn: () => api<{ value: ProviderFeePayer; updatedAt: string | null }>('/finance/provider-fee-payer') });
+  const [editing, setEditing] = useState(false);
+  const [f, setF] = useState<{ value: ProviderFeePayer; reason: string }>({ value: 'SINC', reason: '' });
+  const save = useMutation({
+    meta: { success: 'Provider fee setting saved' },
+    mutationFn: () => api('/finance/provider-fee-payer', { method: 'PUT', json: f }),
+    onSuccess: () => {
+      setEditing(false);
+      qc.invalidateQueries({ queryKey: ['provider-fee-payer'] });
+    },
+  });
+  const current = q.data?.value;
+  return (
+    <Panel
+      title="Who pays the payment provider’s fee"
+      freshness="Applies to tickets, products and memberships paid from now on (the events service picks it up within 5 minutes). Events with their own setting keep it: set one on an event’s page to test with a single event first."
+      actions={
+        canEdit && current && !editing ? (
+          <Button variant="secondary" onClick={() => { setF({ value: current, reason: '' }); setEditing(true); }}>
+            Change
+          </Button>
+        ) : undefined
+      }
+    >
+      {q.isPending ? (
+        <Skeleton className="h-10 w-full" />
+      ) : q.isError ? (
+        <ErrorState message={(q.error as Error).message} onRetry={() => q.refetch()} />
+      ) : !editing ? (
+        <div>
+          <p className="text-[14px] text-ink">{PROVIDER_FEE_LABEL[current!].short}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">
+            {PROVIDER_FEE_LABEL[current!].long}.
+            {current === 'BUYER' ? ' Buyers see it in one “service fee” line, together with Sinc’s commission on events where the buyer pays that too.' : ''}
+            {q.data?.updatedAt ? ` Last changed ${new Date(q.data.updatedAt).toLocaleString('en-GB')}.` : ''}
+          </p>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate();
+          }}
+        >
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-[12px] font-medium text-ink-secondary">Default for every sale</legend>
+            {(['SINC', 'BUYER'] as ProviderFeePayer[]).map((k) => (
+              <label key={k} className="flex cursor-pointer items-center gap-2 text-[14px]">
+                <input type="radio" name="provider-fee-payer" checked={f.value === k} onChange={() => setF({ ...f, value: k })} /> {PROVIDER_FEE_LABEL[k].long}
+              </label>
+            ))}
+          </fieldset>
+          <Field label="Reason (recorded in the audit log)" htmlFor="pfp-reason">
+            <input id="pfp-reason" required minLength={5} className={inputClass} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="e.g. Buyer feedback on the test event was fine" />
+          </Field>
+          {save.error && <p className="text-[12px] text-ember-ink">{(save.error as Error).message}</p>}
+          <div className="flex gap-2">
+            <Button type="submit" loading={save.isPending} disabled={f.value === current || f.reason.trim().length < 5}>
+              Save
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+    </Panel>
+  );
+}
+
 export default function FeesPage() {
   const canRead = useCan('money.read');
   const canEdit = useCan('finance.config');
@@ -134,6 +214,7 @@ export default function FeesPage() {
           </ul>
         </section>
       )}
+      <ProviderFeePayerPanel canEdit={canEdit} />
       <Panel
         title="Aggregator fees"
         freshness="Used for every sale's split from the day each rate takes effect. The events service picks up changes within 5 minutes."

@@ -17,6 +17,7 @@ const MARKET_PERMISSION: Record<string, string> = {
   'analytics.read': 'market.read',
   'organizers.read': 'market.read',
   'organizers.verify': 'market.organizers.verify',
+  'organizers.withdrawals': 'market.organizers.withdrawals',
   'organizers.commission': 'market.commission',
   'tickets.resend': 'market.tickets.resend',
   'posts.moderate': 'market.posts.moderate',
@@ -27,7 +28,7 @@ export const marketPermission = (permission: string) => (permission.startsWith('
 
 /** API path rewrite, used by lib/api when the page is a market page. */
 export const marketApiPath = (path: string, search: string) => {
-  if (!/^\/(organizers|events|transactions)(\/|\?|$)/.test(path)) return path;
+  if (!/^\/(organizers|events|event-reports|transactions)(\/|\?|$)/.test(path)) return path;
   const partnerId = new URLSearchParams(search).get('partnerId');
   const next = `/market${path}`;
   if (!partnerId) return next;

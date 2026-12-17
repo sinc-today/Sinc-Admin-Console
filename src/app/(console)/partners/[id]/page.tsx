@@ -576,7 +576,7 @@ function EditPartner({ p }: { p: Detail }) {
             {rangeOk
               ? rangeOff
                 ? 'Empty: the partner cannot change commission. Their share grows with it, so keep the range tight.'
-                : `The partner's owner and finance users can set ${f.cMin}% to ${f.cMax}%, never while an organizer has an event taking payments.`
+                : `The partner's owner and finance users can set ${f.cMin}% to ${f.cMax}%, never while an organizer has an event with sales still on.`
               : 'Use whole numbers from 0 to 100, "from" no higher than "to", or leave both empty.'}
           </p>
         </fieldset>

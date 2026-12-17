@@ -9,6 +9,7 @@ import { NoAccess } from '@/components/PhasePlaceholder';
 import { dayFmt } from '@/components/directory-ui';
 import { Button, ErrorState, Field, InfoTip, InlineEmpty, inputClass, Panel, Skeleton, StatusBadge } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { WithdrawalsSwitch } from '@/components/WithdrawalsSwitch';
 import { useCan } from '../../me-context';
 
 interface Check {
@@ -28,8 +29,8 @@ interface Check {
 const scored = (x: { status: string | null; score: number | null } | null) => (!x ? '–' : `${x.status ?? ''}${x.score != null ? ` (${x.score})` : ''}`);
 
 /**
- * Identity checks of organizer owners in the partner's countries. Accepting one verifies the identity only:
- * withdrawals stay closed until the Sinc team opens them.
+ * Identity checks of organizer owners in the partner's countries. Accepting one verifies the identity only;
+ * withdrawals are opened separately (Allow withdrawals), by the partner's owner or operations team or by Sinc.
  */
 export default function MarketIdentityPage() {
   const can = useCan('market.identity.review');
@@ -56,7 +57,7 @@ export default function MarketIdentityPage() {
       <Panel
         title="To review"
         freshness={q.data ? `${q.data.toReview.length} waiting` : undefined}
-        info="The automatic check declined these or wants a person to look. Accept only when the ID matches the organizer's owner. Accepting never opens withdrawals."
+        info="The automatic check declined these or wants a person to look. Accept only when the ID matches the organizer's owner. Accepting doesn't open withdrawals by itself: allow them below once you're satisfied."
       >
         {q.isLoading ? (
           <Skeleton className="h-32 w-full" />
@@ -98,7 +99,7 @@ export default function MarketIdentityPage() {
         )}
       </Panel>
 
-      <Panel title="Verified, waiting for Sinc" info="Identity accepted. The Sinc team opens withdrawals; the owner is notified when they do.">
+      <Panel title="Verified, withdrawals still closed" info="Identity accepted. Your owner or operations team (or Sinc) can now allow withdrawals; the owner is notified when they do.">
         {q.data && !q.data.waitingForSinc.length ? (
           <InlineEmpty>None waiting.</InlineEmpty>
         ) : (
@@ -110,7 +111,7 @@ export default function MarketIdentityPage() {
                 </AppLink>
                 <span className="flex items-center gap-2 text-ink-muted">
                   Verified by {c.decidedBy === 'partner' ? 'your team' : c.decidedBy === 'automatic' ? 'the automatic check' : 'Sinc'} · {dayFmt(c.checkedAt)}
-                  <StatusBadge status="pending">Withdrawals closed</StatusBadge>
+                  <WithdrawalsSwitch organizerId={c.organizerId} allowed={false} />
                 </span>
               </li>
             ))}

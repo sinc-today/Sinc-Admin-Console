@@ -56,7 +56,7 @@ export default function MarketTeamPage() {
       <Panel
         title="Team"
         freshness={q.data ? `${active.length} with access` : undefined}
-        info="Everyone signs in with their own Sinc account and two-factor code. They only see your countries. Only the Sinc team can allow organizer withdrawals."
+        info="Everyone signs in with their own Sinc account and two-factor code. They only see your countries. Owners and operations can allow organizer withdrawals; finance and support can't."
         actions={
           <>
             <RoleLegend roles={roles} />

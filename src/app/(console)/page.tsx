@@ -34,9 +34,12 @@ export default function OverviewPage() {
   }, [me.staff.partnerId, router]);
   const can = useCan('analytics.read');
   const canMoney = useCan('money.read');
+  // GMV (card, headline, daily chart) is for owners only; everyone else gets tickets sold per day.
+  const canGmv = useCan('gmv.read');
+  const trendMetric = canGmv ? 'gmv' : 'tickets_sold';
   const { currency, compare } = useScopeParams();
   const kpis = useAnalytics<{ kpis: Kpi[]; freshness: Freshness }>('/overview/kpis', {}, { enabled: can });
-  const gmv = useAnalytics<{ series: Series; freshness: Freshness }>('/overview/series', { metric: 'gmv' }, { enabled: can });
+  const gmv = useAnalytics<{ series: Series; freshness: Freshness }>('/overview/series', { metric: trendMetric }, { enabled: can });
   const br = useAnalytics<Breakdowns>('/overview/breakdowns', {}, { enabled: can });
   const attention = useAnalytics<{ items: { key: string; label: string; count: number; href: string; status: 'critical' | 'warning' }[] }>(
     '/overview/attention',
@@ -70,13 +73,13 @@ export default function OverviewPage() {
         <ErrorState what="key numbers" message={(kpis.error as Error).message} requestId={(kpis.error as ApiError).requestId} onRetry={() => kpis.refetch()} />
       ) : (
         <section aria-label="Key numbers" className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-6">
-          {(kpis.data?.kpis ?? Array.from({ length: 6 }).map(() => undefined)).slice(0, 6).map((k, i) => (
+          {(kpis.data?.kpis ?? Array.from({ length: canGmv ? 6 : 5 }).map(() => undefined)).slice(0, 6).map((k, i) => (
             <MetricTile key={k?.key ?? i} kpi={k} compareLabel={cmpLabel} href={k && canMoney ? KPI_LINKS[k.key] : undefined} />
           ))}
         </section>
       )}
 
-      <QueryPanel title="GMV per day" freshness={freshnessLabel(gmv.data?.freshness)} query={gmv}>
+      <QueryPanel title={canGmv ? 'GMV per day' : 'Tickets sold per day'} freshness={freshnessLabel(gmv.data?.freshness)} query={gmv}>
         {(d) => <TrendChart series={d.series} compareLabel={COMPARE_LABELS[compare]} height={280} />}
       </QueryPanel>
 

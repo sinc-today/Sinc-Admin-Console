@@ -36,6 +36,7 @@ interface Event360 {
     setup: string | null;
     locationName: string | null;
     feePayer?: FeePayer;
+    providerFeePayer?: 'SINC' | 'BUYER' | null;
     isFeatured?: boolean;
     tz: string;
   };
@@ -106,6 +107,7 @@ export default function EventPage() {
             {e.privacy === 'PRIVATE' && <Tag>Private</Tag>}
             {e.setup === 'VIRTUAL' && <Tag>Virtual</Tag>}
             {e.feePayer === 'BUYER' && <Tag>Buyer pays fee</Tag>}
+            {e.providerFeePayer === 'BUYER' && <Tag>Buyer pays provider fee</Tag>}
             {e.isFeatured && <Tag>Featured</Tag>}
             {!!d.collaborators?.length && <Tag>Collaboration · {d.collaborators.length}</Tag>}
           </div>
@@ -113,6 +115,9 @@ export default function EventPage() {
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <ResendTicketsButton eventId={e.id} eventName={e.name} />
           <GenerateTicketsButton eventId={e.id} eventName={e.name} currency={e.currency} />
+          <AppLink href={`/events/${e.id}/report`} className="display inline-flex h-10 items-center border border-ink px-5 text-[16px] text-ink hover:bg-fog">
+            Generate report
+          </AppLink>
         </div>
         <div className="mt-6">
           <Facts
@@ -131,7 +136,7 @@ export default function EventPage() {
 
       {(!!d.collaborators?.length || !!d.pendingCollaborators?.length) && <Collaborators list={d.collaborators ?? []} pending={d.pendingCollaborators ?? []} />}
 
-      <EventSettingsPanel eventId={e.id} feePayer={e.feePayer ?? 'ORGANIZER'} privacy={e.privacy} featured={!!e.isFeatured} />
+      <EventSettingsPanel eventId={e.id} feePayer={e.feePayer ?? 'ORGANIZER'} providerFeePayer={e.providerFeePayer ?? null} privacy={e.privacy} featured={!!e.isFeatured} />
 
       <EventAttendees eventId={e.id} eventName={e.name} totals={{ sold: d.totals.sold, scanned: d.totals.scanned }} />
 

@@ -33,7 +33,7 @@ export interface CommissionChange {
 }
 
 export interface OrganizerCommissionInfo {
-  /** Events still taking payments: the commission can't change until they end. */
+  /** Events that have sold tickets and haven't ended: the commission can't change until they end. */
   lockedBy: { id: number; name: string; startDate: string | null; endDate: string | null }[];
   history: CommissionChange[];
   /** Licence partners only: the range Sinc lets them set; null = not set yet. */
@@ -46,7 +46,7 @@ const SOURCE: Record<string, string> = { ADMIN: 'Sinc staff', PARTNER: 'Licence 
 /**
  * Sinc's commission for one organizer, from their plan subscription: non-consumable tickets, consumable tickets
  * (drinks, food, merchandise vouchers) and shop sales. Staff with organizers.commission (and licence partners with
- * market.commission, inside their range) can change the ticket ones, never while an event is taking payments.
+ * market.commission, inside their range) can change the ticket ones, never while an event that has sold tickets is still on.
  * Every change is listed below with who made it and why; each sale also keeps the rate it was charged at.
  */
 export function OrganizerCommissionPanel({ organizerId, plan, commission }: { organizerId: number; plan: OrganizerPlan | null; commission?: OrganizerCommissionInfo }) {
@@ -60,7 +60,7 @@ export function OrganizerCommissionPanel({ organizerId, plan, commission }: { or
   return (
     <Panel
       title="Commission"
-      info="Sinc's percentage on this organizer's sales. Non-consumable tickets are entry tickets; consumable tickets are vouchers for drinks, food or merchandise. It can't change while an event is taking payments. Changes apply to sales from then on; each sale keeps the rate it was charged at."
+      info="Sinc's percentage on this organizer's sales. Non-consumable tickets are entry tickets; consumable tickets are vouchers for drinks, food or merchandise. It can't change while an event that has already sold tickets is still on. Changes apply to sales from then on; each sale keeps the rate it was charged at."
       actions={
         canChange && plan ? (
           <Button variant="secondary" disabled={locked.length > 0 || noRange} onClick={() => setOpen(true)}>
@@ -93,7 +93,7 @@ export function OrganizerCommissionPanel({ organizerId, plan, commission }: { or
         <div role="status" className="mt-3 flex gap-2 rounded-tag bg-fog p-3 text-[13px] text-ink">
           <LockSimple size={16} className="mt-0.5 shrink-0" aria-hidden />
           <span>
-            Locked while {locked.length === 1 ? 'an event is' : `${locked.length} events are`} taking payments:{' '}
+            Locked while {locked.length === 1 ? 'an event that has sold tickets is' : `${locked.length} events that have sold tickets are`} still on:{' '}
             {locked.slice(0, 3).map((e, i) => (
               <span key={e.id}>
                 {i > 0 && ', '}
